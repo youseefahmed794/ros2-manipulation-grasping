@@ -4,7 +4,7 @@
 [![Gazebo](https://img.shields.io/badge/Gazebo-Harmonic-ff6f00)](https://gazebosim.org/)
 [![C++17](https://img.shields.io/badge/C++-17-00599C?logo=c%2B%2B)](https://en.cppreference.com/w/cpp/17)
 [![Python](https://img.shields.io/badge/Python-3.12-3776AB?logo=python)](https://python.org)
-[![Tests](https://img.shields.io/badge/Tests-23%20Passed%20(100%25)-brightgreen)](https://github.com/youseefahmed794/ros2-manipulation-grasping)
+[![Tests](https://img.shields.io/badge/Tests-18%20Passed-brightgreen)](https://github.com/youseefahmed794/ros2-manipulation-grasping)
 [![Benchmarks](https://img.shields.io/badge/Benchmarks-Empirical%20Report-success)](docs/BENCHMARK_REPORT.md)
 [![CI](https://img.shields.io/badge/CI-GitHub_Actions-2088FF?logo=githubactions&logoColor=white)](.github/workflows/ci.yml)
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
@@ -352,7 +352,9 @@ Comparison over a 90° single-joint transition ($T = 2.0\,\text{s}$):
 
 ## 🧪 Automated Testing & CI/CD
 
-The package contains an automated unit and integration test suite with **23 passed tests (100% pass rate)**:
+Fix verification and scope: [docs/VERIFICATION.md](docs/VERIFICATION.md).
+
+The package contains 17 Python unit tests and one C++ CTest regression (`test_tcp_offset_verification`); all 18 passed locally on 2026-12-09:
 
 ```bash
 # Execute unit test suite with pytest
