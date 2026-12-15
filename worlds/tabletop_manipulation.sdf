@@ -89,6 +89,14 @@
 
     <!-- Pick Object 1: Red Cube -->
     <model name="red_cube">
+      <!-- Observation only. No force, attachment or pose command. -->
+      <plugin filename="gz-sim-odometry-publisher-system" name="gz::sim::systems::OdometryPublisher">
+        <dimensions>3</dimensions>
+        <odom_frame>world</odom_frame>
+        <robot_base_frame>red_cube</robot_base_frame>
+        <odom_publish_frequency>50</odom_publish_frequency>
+        <odom_topic>/measure/cube</odom_topic>
+      </plugin>
       <pose>0.45 0.0 0.775 0 0 0</pose>
       <link name="link">
         <inertial>
@@ -157,7 +165,7 @@
       <link name="link">
         <visual name="bottom">
           <geometry><box><size>0.18 0.18 0.02</size></box></geometry>
-          <material><ambient>0.3 0.3 0.35 1</ambient></material>
+          <material><ambient>0.10 0.66 0.61 1</ambient><diffuse>0.16 0.80 0.70 1</diffuse></material>
         </visual>
         <collision name="bottom_col">
           <geometry><box><size>0.18 0.18 0.02</size></box></geometry>
