@@ -4,12 +4,13 @@
 [![Gazebo](https://img.shields.io/badge/Gazebo-Harmonic-ff6f00)](https://gazebosim.org/)
 [![C++17](https://img.shields.io/badge/C++-17-00599C?logo=c%2B%2B)](https://en.cppreference.com/w/cpp/17)
 [![Python](https://img.shields.io/badge/Python-3.12-3776AB?logo=python)](https://python.org)
-[![Tests](https://img.shields.io/badge/Tests-23%20Passed%20(100%25)-brightgreen)](https://github.com/youseefahmed794/ros2-manipulation-grasping)
 [![Benchmarks](https://img.shields.io/badge/Benchmarks-Empirical%20Report-success)](docs/BENCHMARK_REPORT.md)
 [![CI](https://img.shields.io/badge/CI-GitHub_Actions-2088FF?logo=githubactions&logoColor=white)](.github/workflows/ci.yml)
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
 
-An end-to-end, high-performance **Robotic Manipulation and Physical AI Grasping Stack** built on **ROS 2 Jazzy** and **Gazebo Harmonic**. Featuring an analytical/numerical **Damped Least Squares (Levenberg-Marquardt) 6-DOF Inverse Kinematics Engine**, $C^2$-continuous **Quintic Polynomial & SLERP Trajectory Generator**, **3D Point Cloud Perception Pipeline** (Voxel filtering, RANSAC planar table segmentation, and Euclidean clustering), an **Antipodal Grasp Pose Planner**, and an **Autonomous Pick-and-Place State Sequencer**.
+A simulation-focused **Robotic Manipulation and Physical AI Grasping Stack** built on **ROS 2 Jazzy** and **Gazebo Harmonic**. Featuring an analytical/numerical **Damped Least Squares (Levenberg-Marquardt) 6-DOF Inverse Kinematics Engine**, $C^2$-continuous **Quintic Polynomial & SLERP Trajectory Generator**, **3D Point Cloud Perception Pipeline** (Voxel filtering, RANSAC planar table segmentation, and Euclidean clustering), an **Antipodal Grasp Pose Planner**, and an **Autonomous Pick-and-Place State Sequencer**.
+
+**[Gazebo/RViz demo](https://github.com/youseefahmed794/ros2-manipulation-grasping/releases/tag/demo-cloud-simulation-2026-12):** the video shows a fixed-target pick-and-place in simulation. An independent headless rerun of the demo revision on Ubuntu 24.04 lifted the cube by **159 mm** and placed it with **1.19 mm horizontal error** relative to the prescribed target. The gripper released the cube and the cube settled on the pad. This is one simulated run, not a general accuracy estimate, a camera-guided grasp, or a hardware trial.
 
 Developed by **[Youseef Abdel Tawwab](https://github.com/youseefahmed794)** as part of the [Robotics & Embodied AI Graduate Portfolio Roadmap](https://github.com/youseefahmed794).
 
@@ -352,7 +353,7 @@ Comparison over a 90° single-joint transition ($T = 2.0\,\text{s}$):
 
 ## 🧪 Automated Testing & CI/CD
 
-The package contains an automated unit and integration test suite with **23 passed tests (100% pass rate)**:
+Run the unit tests and ROS integration harness separately:
 
 ```bash
 # Execute unit test suite with pytest
