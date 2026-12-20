@@ -43,7 +43,7 @@ class PerceptionNode(Node):
         )
 
         # Periodic timer generating synthetic scene if no real camera topic is present
-        self.timer = self.create_wall_timer(1.0, self.synthetic_perception_cycle)
+        self.timer = self.create_timer(1.0, self.synthetic_perception_cycle)
         self.get_logger().info('PerceptionNode initialized.')
 
     def pointcloud_callback(self, msg: PointCloud2):

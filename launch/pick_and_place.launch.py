@@ -5,6 +5,7 @@ from launch import LaunchDescription
 from launch.actions import DeclareLaunchArgument
 from launch.substitutions import LaunchConfiguration, Command
 from launch_ros.actions import Node
+from launch_ros.parameter_descriptions import ParameterValue
 
 
 def generate_launch_description():
@@ -13,7 +14,7 @@ def generate_launch_description():
     xacro_file = os.path.join(pkg_dir, 'urdf', 'manipulation_scene.urdf.xacro')
 
     use_sim_time = LaunchConfiguration('use_sim_time', default='false')
-    robot_description = Command(['xacro ', xacro_file])
+    robot_description = ParameterValue(Command(['xacro ', xacro_file]), value_type=str)
 
     # 1. Robot State Publisher Node
     robot_state_publisher = Node(

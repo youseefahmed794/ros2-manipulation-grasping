@@ -42,7 +42,7 @@ class PickAndPlaceNode(Node):
         self.grasp_marker_pub = self.create_publisher(MarkerArray, '/manipulation/grasp_markers', 10)
 
         # Timer to advance FSM step-by-step
-        self.fsm_timer = self.create_wall_timer(0.8, self.fsm_step_callback)
+        self.fsm_timer = self.create_timer(0.8, self.fsm_step_callback)
         self.get_logger().info('PickAndPlaceNode started. FSM initialized to IDLE.')
 
     def fsm_step_callback(self):
