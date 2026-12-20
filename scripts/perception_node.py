@@ -14,7 +14,11 @@ from sensor_msgs.msg import PointCloud2, PointField
 from visualization_msgs.msg import Marker, MarkerArray
 from geometry_msgs.msg import Point
 
-from manipulation_grasping.perception import PerceptionPipeline, PointCloud
+from manipulation_grasping.perception import (
+    PerceptionPipeline,
+    PointCloud,
+    unpack_pointcloud2_xyz,
+)
 
 
 class PerceptionNode(Node):
@@ -24,10 +28,15 @@ class PerceptionNode(Node):
         self.declare_parameter('voxel_size', 0.005)
         self.declare_parameter('ransac_threshold', 0.012)
         self.declare_parameter('cluster_tolerance', 0.035)
+        self.declare_parameter('allow_synthetic_fallback', True)
 
         voxel_size = self.get_parameter('voxel_size').value
         ransac_th = self.get_parameter('ransac_threshold').value
         cluster_tol = self.get_parameter('cluster_tolerance').value
+        self.allow_synthetic_fallback = bool(
+            self.get_parameter('allow_synthetic_fallback').value
+        )
+        self._received_real_cloud = False
 
         self.pipeline = PerceptionPipeline(
             voxel_size=voxel_size,
@@ -42,17 +51,35 @@ class PerceptionNode(Node):
             PointCloud2, '/camera/points', self.pointcloud_callback, 10
         )
 
-        # Periodic timer generating synthetic scene if no real camera topic is present
-        self.timer = self.create_wall_timer(1.0, self.synthetic_perception_cycle)
+        # Periodic timer generating synthetic scene only until a real camera cloud arrives
+        self.timer = self.create_timer(1.0, self.synthetic_perception_cycle)
         self.get_logger().info('PerceptionNode initialized.')
 
     def pointcloud_callback(self, msg: PointCloud2):
-        # Extract points from PointCloud2
-        # For simplicity and speed, unpack xyz
-        self.get_logger().info(f'Received PointCloud2 with {msg.width * msg.height} points')
+        try:
+            cloud = unpack_pointcloud2_xyz(msg)
+        except ValueError as exc:
+            self.get_logger().warn(f'Failed to unpack PointCloud2 message: {exc}')
+            return
+
+        if len(cloud.points) == 0:
+            self.get_logger().debug('Received empty PointCloud2 message after NaN filtering.')
+            return
+
+        self._received_real_cloud = True
+        filtered = self.pipeline.pass_through_filter(cloud)
+        if len(filtered.points) == 0:
+            return
+        downsampled = self.pipeline.voxel_downsample(filtered)
+        plane, _, outliers = self.pipeline.ransac_plane_segmentation(downsampled)
+        if len(outliers) > 0:
+            objects = self.pipeline.extract_segmented_objects(downsampled, outliers)
+            self.publish_markers(objects, plane)
 
     def synthetic_perception_cycle(self):
-        """Simulate perception cycle for visualization."""
+        """Simulate perception cycle for standalone RViz visualization."""
+        if self._received_real_cloud or not self.allow_synthetic_fallback:
+            return
         rng = np.random.default_rng()
         # Synthetic tabletop + 2 objects
         n_table = 2000

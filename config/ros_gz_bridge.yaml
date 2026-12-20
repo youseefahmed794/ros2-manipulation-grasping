@@ -34,3 +34,15 @@
   ros_type_name: "sensor_msgs/msg/CameraInfo"
   gz_type_name: "gz.msgs.CameraInfo"
   direction: GZ_TO_ROS
+
+- ros_topic_name: /measure/cube
+  gz_topic_name: /measure/cube
+  ros_type_name: nav_msgs/msg/Odometry
+  gz_type_name: gz.msgs.Odometry
+  direction: GZ_TO_ROS
+
+- ros_topic_name: /measure/progress
+  gz_topic_name: /joint_trajectory_controller/joint_trajectory_progress
+  ros_type_name: std_msgs/msg/Float32
+  gz_type_name: gz.msgs.Float
+  direction: GZ_TO_ROS
