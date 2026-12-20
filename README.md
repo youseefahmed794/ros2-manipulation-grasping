@@ -4,7 +4,7 @@
 [![Gazebo](https://img.shields.io/badge/Gazebo-Harmonic-ff6f00)](https://gazebosim.org/)
 [![C++17](https://img.shields.io/badge/C++-17-00599C?logo=c%2B%2B)](https://en.cppreference.com/w/cpp/17)
 [![Python](https://img.shields.io/badge/Python-3.12-3776AB?logo=python)](https://python.org)
-[![Tests](https://img.shields.io/badge/Tests-18%20Passed-brightgreen)](https://github.com/youseefahmed794/ros2-manipulation-grasping)
+[![Tests](https://img.shields.io/badge/Tests-22%20Passed-brightgreen)](https://github.com/youseefahmed794/ros2-manipulation-grasping)
 [![Benchmarks](https://img.shields.io/badge/Benchmarks-Empirical%20Report-success)](docs/BENCHMARK_REPORT.md)
 [![CI](https://img.shields.io/badge/CI-GitHub_Actions-2088FF?logo=githubactions&logoColor=white)](.github/workflows/ci.yml)
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
@@ -350,11 +350,15 @@ Comparison over a 90° single-joint transition ($T = 2.0\,\text{s}$):
 
 ---
 
-## 🧪 Automated Testing & CI/CD
+## 🧪 Automated Testing & Recorded Demo Scope
 
 Fix verification and scope: [docs/VERIFICATION.md](docs/VERIFICATION.md).
 
-The package contains 17 Python unit tests and one C++ CTest regression (`test_tcp_offset_verification`); all 18 passed locally on 2026-12-09:
+The repository includes **21 Python unit tests** (including `PointCloud2` unpacking and FSM motion/lift feedback checks) and **1 C++ CTest regression** (`test_tcp_offset_verification`, checking the tilted-flange TCP fix: `0.170453 m -> 0.000000 m`), for **22 tests total**.
+
+- **Offline algorithmic benchmarks** (tables above): evaluated on synthetic poses/scenes via `manipulation_grasping/benchmarks.py`; not rerun as part of the feedback/PointCloud2 patch.
+- **Feedback-gated sequencing & `PointCloud2` decoding**: `scripts/pick_and_place_node.py` runs at 10 Hz, publishes 8-joint arm+gripper trajectories once per transition, gates transitions on `/joint_states` feedback when present (with configurable timeout and standalone preview fallback), and checks post-lift object elevation/gripper opening when `/measure/cube` or external `/joint_states` feedback is active. `scripts/perception_node.py` unpacks incoming float32 `PointCloud2` messages via `unpack_pointcloud2_xyz` and suppresses synthetic fallback once real clouds arrive.
+- **Recorded Gazebo Harmonic demo (simulation only)**: [`demo-cloud-simulation-2026-12`](https://github.com/youseefahmed794/ros2-manipulation-grasping/releases/tag/demo-cloud-simulation-2026-12) shows a single fixed-target Gazebo + RViz2 run lifting a cube ~16 cm onto the pad with `1.19 mm` horizontal offset (not a vision-guided grasp benchmark, learned policy, or hardware test).
 
 ```bash
 # Execute unit test suite with pytest
