@@ -45,8 +45,8 @@ Developed by **[Youseef Abdel Tawwab](https://github.com/youseefahmed794)** as p
   - Analytical Forward Kinematics utilizing Denavit-Hartenberg (DH) parameters.
   - Geometric Jacobian derivation and Yoshikawa Manipulability Measure tracking.
   - Levenberg-Marquardt adaptive damping DLS IK solver achieving **sub-millimeter precision (0.366 mm)** at **2.29 ms mean latency** with **100% convergence**.
-- **Jerk-Minimized Trajectory Generation**:
-  - $C^2$-continuous Quintic Polynomial trajectory generator eliminating joint acceleration discontinuities and delivering a **>99.9% reduction in integrated squared jerk**.
+- **Quintic trajectory generation** uses continuous position, velocity and acceleration.
+  The [equal-duration comparison](docs/PROFILE_CHECK.md) evaluates three profiles under common kinematic limits.
   - Spherical Linear Quaternion Interpolation (SLERP) for smooth $SO(3)$ end-effector orientation transitions.
 - **3D RGB-D Perception Pipeline**:
   - Point cloud pass-through and 3D voxel grid downsampling.
@@ -142,18 +142,21 @@ $$\lambda^2(w) = \begin{cases} 0, & w \ge w_{\text{thresh}} \\ \lambda_0^2 \left
 
 ### 3. $C^2$ Quintic Trajectory Optimization
 
-To prevent actuator wear, mechanical vibrations, and gear stress, trajectories are synthesized via 5th-order polynomials $s(\tau) = a_0 + a_1 \tau + a_2 \tau^2 + a_3 \tau^3 + a_4 \tau^4 + a_5 \tau^5$ with normalized time $\tau = t / T \in [0, 1]$ satisfying boundary conditions:
+The generator uses 5th-order polynomials $s(\tau) = a_0 + a_1 \tau + a_2 \tau^2 + a_3 \tau^3 + a_4 \tau^4 + a_5 \tau^5$ with normalized time $\tau = t / T \in [0, 1]$ and these endpoint conditions.
 
 $$\begin{aligned}
 s(0) = q_{\text{start}}, \quad \dot{s}(0) = 0, \quad \ddot{s}(0) = 0 \\
 s(1) = q_{\text{target}}, \quad \dot{s}(1) = 0, \quad \ddot{s}(1) = 0
 \end{aligned}$$
 
-Solving this linear boundary value problem yields:
+The resulting polynomial is
 
 $$s(\tau) = q_{\text{start}} + (q_{\text{target}} - q_{\text{start}}) \left( 10 \tau^3 - 15 \tau^4 + 6 \tau^5 \right)$$
 
-This profile guarantees continuous jerk $\dddot{s}(\tau)$ and vanishes at both path boundaries, yielding a **100% reduction in step jerk discontinuities** over standard trapezoidal velocity profiles.
+With $h=q_{\text{target}}-q_{\text{start}}$, the physical-time jerk is
+$60h(1-6\tau+6\tau^2)/T^3$. At either endpoint it equals $60h/T^3$.
+A join to a stationary hold is $C^2$ and jerk generally jumps. A controller
+must check speed and acceleration limits separately.
 
 ### 4. 3D Vision & Antipodal Grasp Sampling
 
@@ -331,13 +334,18 @@ Evaluated on **Ubuntu 24.04 (Linux 6.8.0, x86_64)** across 250 test poses and 25
 
 ### 2. Trajectory Profile Smoothness & Jerk Comparison
 
-Comparison over a 90° single-joint transition ($T = 2.0\,\text{s}$):
+For a 1.5708 rad move, the legacy 5 ms calculation gave the following values with
+different limits and estimators. The trapezoid finishes before the 2 s observation ends.
 
-| Profile Method | Peak Velocity ($\text{rad/s}$) | Peak Accel ($\text{rad/s}^2$) | Peak Jerk ($\text{rad/s}^3$) | Integrated $\int \dddot{q}^2 dt$ | Jerk Attenuation |
-|---|---|---|---|---|---|
-| **Linear Interpolation** | 0.785 | 157.1 | 15708.0 | 5,551,678.4 | Baseline |
-| **Trapezoidal Profile** | 1.200 | 2.0 | 200.0 | 800.0 | Improved |
-| **Quintic Polynomial ($C^2$)** | **1.473** | **2.3** | **11.8** | **56.2** | **+99.99% Jerk Reduction** |
+| Profile | Motion (s) | Peak speed (rad/s) | Peak accel (rad/s²) | Peak jerk (rad/s³) | Sampled squared jerk (rad²/s⁵) |
+|---|---:|---:|---:|---:|---:|
+| Linear | 2.000 | 0.7854 | 157.0800 | 15708.0000 | 5551678.440000 |
+| Trapezoid | 1.909 | 1.2000 | 2.0000 | 200.0000 | 800.000000 |
+| Quintic | 2.000 | 1.4726 | 2.2672 | 11.7810 | 56.214214 |
+
+The quintic endpoint-inclusive sum differs from its exact continuous integral
+of 55.5167844 rad²/s⁵. See [methods and equal-time results](docs/PROFILE_CHECK.md)
+before comparing profiles. These numerical values do not measure actuator wear.
 
 ### 3. 3D Vision & Antipodal Grasp Pipeline
 

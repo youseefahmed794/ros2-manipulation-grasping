@@ -1,3 +1,9 @@
+> [!IMPORTANT]
+> Historical output preserved below. The zero endpoint jerk and 100% reduction
+> statements in section 2 are incorrect. See the [correction and reproduction](PROFILE_CHECK.md).
+> For that 2 s quintic the endpoint jerk is 11.781 rad/s³ and the sampled
+> squared jerk is 56.214214 rad²/s⁵. There is no hardware wear measurement.
+
 # 📊 Manipulation & Grasping Benchmark Report
 
 This document reports empirical benchmarks for the **6-DOF Kinematics Engine**, **Quintic Trajectory Generator**, **3D Vision Pipeline**, and **Antipodal Grasp Planner**.

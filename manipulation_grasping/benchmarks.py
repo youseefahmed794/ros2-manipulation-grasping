@@ -55,6 +55,10 @@ class PerceptionBenchmarkResult:
 class ManipulationBenchmarkSuite:
     """Academic benchmark suite for manipulation algorithms."""
 
+    MOVE_RAD = 1.5708
+    MOVE_S = 2.0
+    SAMPLE_S = 0.005
+
     def __init__(self):
         self.kinematics = KinematicsEngine()
         self.trajectory_gen = TrajectoryGenerator(self.kinematics)
@@ -136,9 +140,9 @@ class ManipulationBenchmarkSuite:
 
     def run_trajectory_benchmark(self) -> List[TrajectoryBenchmarkResult]:
         """Compare Linear, Trapezoidal, and Quintic profiles."""
-        q0, q1 = 0.0, 1.5708  # 90 degrees
-        duration = 2.0
-        dt = 0.005
+        q0, q1 = 0.0, self.MOVE_RAD
+        duration = self.MOVE_S
+        dt = self.SAMPLE_S
         time_steps = np.arange(0.0, duration + dt, dt)
 
         results = []
@@ -272,6 +276,13 @@ class ManipulationBenchmarkSuite:
         linear = [r for r in traj_res if "Linear" in r.method][0]
         jerk_reduction = (1.0 - quintic.integrated_squared_jerk / linear.integrated_squared_jerk) * 100.0
 
+        trajectory_table = "\n".join(
+            f"| {row.method} | {row.duration_s:.3f} | {row.peak_velocity_rad_s:.4f} "
+            f"| {row.peak_acceleration_rad_s2:.4f} | {row.peak_jerk_rad_s3:.4f} "
+            f"| {row.integrated_squared_jerk:.6f} |"
+            for row in traj_res
+        )
+
         report = f"""# 📊 Manipulation & Grasping Benchmark Report
 
 This document reports empirical benchmarks for the **6-DOF Kinematics Engine**, **Quintic Trajectory Generator**, **3D Vision Pipeline**, and **Antipodal Grasp Planner**.
@@ -300,16 +311,17 @@ Evaluated over **{ik_res.num_samples} random poses** sampled across the reachabl
 
 ## 2. Trajectory Generation & Motion Smoothness Comparison
 
-Evaluated on a 90 deg single-joint motion (T = 2.0 s):
+Single joint, {self.MOVE_RAD:g} rad, sampled at {self.SAMPLE_S * 1000:g} ms over {self.MOVE_S:g} s. The motions have different durations and limits.
 
-| Profile Method | Peak Velocity (rad/s) | Peak Accel (rad/s²) | Peak Jerk (rad/s³) | Integrated Squared Jerk | Smoothness Gain |
-|---|---|---|---|---|---|
-| **Linear Interpolation** | {linear.peak_velocity_rad_s:.3f} | {linear.peak_acceleration_rad_s2:.1f} | {linear.peak_jerk_rad_s3:.1f} | {linear.integrated_squared_jerk:.1f} | Baseline |
-| **Trapezoidal Profile** | {traj_res[1].peak_velocity_rad_s:.3f} | {traj_res[1].peak_acceleration_rad_s2:.1f} | {traj_res[1].peak_jerk_rad_s3:.1f} | {traj_res[1].integrated_squared_jerk:.1f} | Improved |
-| **Quintic Polynomial (C2)** | **{quintic.peak_velocity_rad_s:.3f}** | **{quintic.peak_acceleration_rad_s2:.1f}** | **{quintic.peak_jerk_rad_s3:.1f}** | **{quintic.integrated_squared_jerk:.1f}** | **+{jerk_reduction:.1f}% Jerk Reduction** |
+| Profile | Motion (s) | Peak speed (rad/s) | Peak accel (rad/s²) | Peak jerk (rad/s³) | Sampled squared jerk (rad²/s⁵) |
+|---|---:|---:|---:|---:|---:|
+{trajectory_table}
 
-> [!TIP]
-> The quintic polynomial profile guarantees C2 continuity (continuous position, velocity, and acceleration) with zero initial and final acceleration/jerk, drastically attenuating joint actuator wear and vibration during high-speed pick-and-place cycles.
+The sampled quintic value is {jerk_reduction:.3f}% lower than the sampled linear baseline.
+The linear and trapezoidal estimates use numerical derivatives. The quintic sum uses
+analytical jerk at both endpoints and every interior sample. Its exact integral is
+{720 * self.MOVE_RAD**2 / self.MOVE_S**5:.6f} rad²/s⁵. The quintic has zero endpoint acceleration
+and nonzero endpoint jerk for this displacement. No actuator wear was measured.
 
 ---
 
