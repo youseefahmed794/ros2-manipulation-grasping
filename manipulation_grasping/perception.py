@@ -335,3 +335,66 @@ class PerceptionPipeline:
             )
 
         return segmented_objects
+
+
+def unpack_pointcloud2_xyz(msg, max_points: int = 50000) -> PointCloud:
+    """Unpack float32 XYZ coordinates from a ROS 2 PointCloud2-like message.
+
+    Respects field byte offsets, point_step, row_step, width, height, and
+    endianness. Drops non-finite (NaN/Inf) points and deterministically
+    subsamples if the finite point count exceeds ``max_points``.
+    """
+    if msg.width == 0 or msg.height == 0 or not msg.data:
+        return PointCloud(points=np.empty((0, 3), dtype=np.float64))
+
+    field_offsets = {}
+    for f in msg.fields:
+        if f.name in ("x", "y", "z"):
+            # sensor_msgs/PointField.FLOAT32 == 7
+            if f.datatype != 7:
+                raise ValueError(
+                    f"Unsupported PointField datatype {f.datatype} for '{f.name}'; expected FLOAT32 (7)"
+                )
+            field_offsets[f.name] = int(f.offset)
+
+    missing = {"x", "y", "z"} - set(field_offsets)
+    if missing:
+        raise ValueError(f"PointCloud2 message missing required float32 fields: {sorted(missing)}")
+
+    point_step = int(msg.point_step)
+    width = int(msg.width)
+    height = int(msg.height)
+    row_step = int(msg.row_step) if getattr(msg, "row_step", 0) else width * point_step
+    if point_step <= 0 or row_step < width * point_step:
+        raise ValueError(
+            f"Invalid PointCloud2 strides: point_step={point_step}, row_step={row_step}, width={width}"
+        )
+
+    buf = np.frombuffer(msg.data, dtype=np.uint8)
+    expected_bytes = height * row_step
+    if buf.size < expected_bytes:
+        raise ValueError(
+            f"PointCloud2 buffer truncated: got {buf.size} bytes, expected at least {expected_bytes}"
+        )
+
+    endian = ">" if msg.is_bigendian else "<"
+    f32 = np.dtype(f"{endian}f4")
+    rows = buf[:expected_bytes].reshape(height, row_step)
+    packed = rows[:, : width * point_step].reshape(height * width, point_step)
+
+    coords = np.empty((height * width, 3), dtype=np.float64)
+    for col, name in enumerate(("x", "y", "z")):
+        off = field_offsets[name]
+        if off + 4 > point_step:
+            raise ValueError(f"PointField '{name}' offset {off} exceeds point_step {point_step}")
+        coords[:, col] = np.ascontiguousarray(packed[:, off : off + 4]).view(f32).reshape(-1)
+
+    finite_mask = np.isfinite(coords).all(axis=1)
+    pts = coords[finite_mask]
+
+    if max_points > 0 and len(pts) > max_points:
+        indices = np.linspace(0, len(pts) - 1, num=max_points, dtype=np.int64)
+        pts = pts[indices]
+
+    return PointCloud(points=pts)
+

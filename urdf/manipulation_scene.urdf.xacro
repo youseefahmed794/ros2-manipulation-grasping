@@ -64,6 +64,30 @@
     <plugin
       filename="gz-sim-joint-trajectory-controller-system"
       name="gz::sim::systems::JointTrajectoryController">
+      <joint_name>shoulder_pan_joint</joint_name>
+      <joint_name>shoulder_lift_joint</joint_name>
+      <joint_name>elbow_joint</joint_name>
+      <joint_name>wrist_1_joint</joint_name>
+      <joint_name>wrist_2_joint</joint_name>
+      <joint_name>wrist_3_joint</joint_name>
+      <joint_name>gripper_left_finger_joint</joint_name>
+      <joint_name>gripper_right_finger_joint</joint_name>
+      <position_p_gain>2400</position_p_gain>
+      <position_p_gain>6300</position_p_gain>
+      <position_p_gain>3800</position_p_gain>
+      <position_p_gain>1200</position_p_gain>
+      <position_p_gain>65</position_p_gain>
+      <position_p_gain>185</position_p_gain>
+      <position_p_gain>1400</position_p_gain>
+      <position_p_gain>1400</position_p_gain>
+      <velocity_p_gain>74</velocity_p_gain>
+      <velocity_p_gain>123</velocity_p_gain>
+      <velocity_p_gain>54</velocity_p_gain>
+      <velocity_p_gain>8</velocity_p_gain>
+      <velocity_p_gain>0.31</velocity_p_gain>
+      <velocity_p_gain>0.95</velocity_p_gain>
+      <velocity_p_gain>16</velocity_p_gain>
+      <velocity_p_gain>16</velocity_p_gain>
       <topic>/joint_trajectory_controller/joint_trajectory</topic>
     </plugin>
   </gazebo>

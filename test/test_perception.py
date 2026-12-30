@@ -4,7 +4,10 @@ import numpy as np
 from manipulation_grasping.perception import (
     PerceptionPipeline,
     PointCloud,
+    unpack_pointcloud2_xyz,
 )
+from types import SimpleNamespace
+import struct
 
 
 def test_pass_through_and_voxel_filter():
@@ -91,3 +94,58 @@ def test_euclidean_clustering_and_obb():
     for obj in objects:
         assert np.all(obj.dimensions > 0.0)
         assert obj.bounding_box_corners.shape == (8, 3)
+
+
+def test_unpack_pointcloud2_xyz_handles_padding_and_nonfinite():
+    fields = [
+        SimpleNamespace(name="x", offset=0, datatype=7, count=1),
+        SimpleNamespace(name="y", offset=4, datatype=7, count=1),
+        SimpleNamespace(name="z", offset=8, datatype=7, count=1),
+    ]
+    # 2x2 organized cloud with point_step=16 (4 bytes extra) and row_step=36 (4 bytes row pad)
+    row0 = (
+        struct.pack("<fffI", 0.45, 0.0, 0.03, 0)
+        + struct.pack("<fffI", float("nan"), 0.1, 0.2, 0)
+        + b"\x00" * 4
+    )
+    row1 = (
+        struct.pack("<fffI", 0.50, -0.1, float("inf"), 0)
+        + struct.pack("<fffI", 0.55, 0.12, 0.05, 0)
+        + b"\x00" * 4
+    )
+    msg = SimpleNamespace(
+        width=2,
+        height=2,
+        fields=fields,
+        is_bigendian=False,
+        point_step=16,
+        row_step=36,
+        data=row0 + row1,
+    )
+    cloud = unpack_pointcloud2_xyz(msg)
+    assert cloud.points.shape == (2, 3)
+    assert np.allclose(cloud.points[0], [0.45, 0.0, 0.03], atol=1e-6)
+    assert np.allclose(cloud.points[1], [0.55, 0.12, 0.05], atol=1e-6)
+
+
+def test_unpack_pointcloud2_xyz_bigendian_and_subsample():
+    fields = [
+        SimpleNamespace(name="x", offset=0, datatype=7, count=1),
+        SimpleNamespace(name="y", offset=4, datatype=7, count=1),
+        SimpleNamespace(name="z", offset=8, datatype=7, count=1),
+    ]
+    raw = b"".join(struct.pack(">fff", float(i) * 0.1, 0.0, 0.2) for i in range(6))
+    msg = SimpleNamespace(
+        width=6,
+        height=1,
+        fields=fields,
+        is_bigendian=True,
+        point_step=12,
+        row_step=72,
+        data=raw,
+    )
+    cloud = unpack_pointcloud2_xyz(msg, max_points=3)
+    assert cloud.points.shape == (3, 3)
+    assert np.allclose(cloud.points[0], [0.0, 0.0, 0.2], atol=1e-6)
+    assert np.allclose(cloud.points[-1], [0.5, 0.0, 0.2], atol=1e-6)
+

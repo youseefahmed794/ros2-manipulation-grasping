@@ -59,9 +59,17 @@ class PickAndPlaceContext:
     error_message: str = ""
     state_history: List[str] = field(default_factory=list)
 
+    # Optional closed-loop execution feedback (unused in offline planning runs)
+    measured_q: Optional[np.ndarray] = None
+    measured_gripper: Optional[float] = None
+    measured_object_pos: Optional[np.ndarray] = None
+    commanded_q_goal: Optional[np.ndarray] = None
+    commanded_duration_s: float = 0.0
+    pre_lift_object_z: Optional[float] = None
+
 
 class PickAndPlaceFSM:
-    """Production-grade finite state machine for autonomous manipulation."""
+    """Finite state machine for simulated pick-and-place sequencing."""
 
     def __init__(
         self,
@@ -82,6 +90,54 @@ class PickAndPlaceFSM:
         """State transition with logging."""
         self.state = new_state
         self.context.state_history.append(new_state.name)
+
+    def update_feedback(
+        self,
+        measured_q: Optional[np.ndarray] = None,
+        measured_gripper: Optional[float] = None,
+        measured_object_pos: Optional[np.ndarray] = None,
+    ) -> None:
+        """Update latest measured joint, gripper, and object-pose feedback."""
+        if measured_q is not None:
+            self.context.measured_q = np.asarray(measured_q, dtype=np.float64).copy()
+        if measured_gripper is not None:
+            self.context.measured_gripper = float(measured_gripper)
+        if measured_object_pos is not None:
+            self.context.measured_object_pos = np.asarray(measured_object_pos, dtype=np.float64).copy()
+
+    def check_motion_converged(
+        self,
+        q_goal: np.ndarray,
+        measured_q: np.ndarray,
+        joint_tol_rad: float = 0.06,
+        tcp_tol_m: float = 0.015,
+    ) -> Tuple[bool, float, float]:
+        """Verify measured joints and TCP pose are within tolerance of the goal."""
+        q_goal_arr = np.asarray(q_goal, dtype=np.float64)
+        q_meas_arr = np.asarray(measured_q, dtype=np.float64)
+        max_joint_err = float(np.max(np.abs(q_goal_arr - q_meas_arr)))
+        T_goal, _ = self.kinematics.forward_kinematics(q_goal_arr)
+        T_meas, _ = self.kinematics.forward_kinematics(q_meas_arr)
+        tcp_err = float(np.linalg.norm(T_goal[:3, 3] - T_meas[:3, 3]))
+        converged = (max_joint_err <= joint_tol_rad) and (tcp_err <= tcp_tol_m)
+        return converged, max_joint_err, tcp_err
+
+    def check_grasp_and_lift(self, min_lift_m: float = 0.04) -> bool:
+        """Check available feedback to detect missed grasps after lifting."""
+        if self.context.active_grasp is not None and self.context.measured_gripper is not None:
+            if self.context.active_grasp.grasp_width > 0.01 and self.context.measured_gripper <= 0.001:
+                return False
+        if self.context.measured_object_pos is not None and self.context.pre_lift_object_z is not None:
+            lift_m = float(self.context.measured_object_pos[2]) - float(self.context.pre_lift_object_z)
+            if lift_m < min_lift_m:
+                return False
+        return True
+
+    def _active_start_q(self) -> np.ndarray:
+        """Use measured joint positions when available, otherwise planned state."""
+        if self.context.measured_q is not None:
+            return self.context.measured_q.copy()
+        return self.context.current_q.copy()
 
     def step(self) -> FSMState:
         """Advance state machine by one cycle/transition."""
@@ -134,13 +190,21 @@ class PickAndPlaceFSM:
 
     # ── State Handler Methods ─────────────────────────────────────────
 
+    def _clear_command(self) -> None:
+        self.context.active_trajectory = None
+        self.context.commanded_q_goal = None
+        self.context.commanded_duration_s = 0.0
+
     def _handle_idle(self) -> None:
         """Initialize cycle and check robot ready state."""
+        self._clear_command()
+        self.context.pre_lift_object_z = None
         self.context.cycle_count += 1
         self.set_state(FSMState.PERCEIVE)
 
     def _handle_perceive(self) -> None:
         """Acquire and downsample point cloud within workspace."""
+        self._clear_command()
         if self.context.raw_cloud is None:
             # Generate synthetic tabletop scene if not provided
             self.context.raw_cloud = self._generate_synthetic_scene()
@@ -152,6 +216,7 @@ class PickAndPlaceFSM:
 
     def _handle_segment(self) -> None:
         """Segment table plane and cluster objects."""
+        self._clear_command()
         plane, inliers, outliers = self.perception.ransac_plane_segmentation(self.context.raw_cloud)
         self.context.table_plane = plane
 
@@ -175,9 +240,11 @@ class PickAndPlaceFSM:
 
     def _handle_plan_grasp(self) -> None:
         """Synthesize antipodal grasp candidate and verify reachability."""
+        self._clear_command()
         obj = self.context.target_object
+        start_q = self._active_start_q()
         grasps = self.grasp_planner.sample_antipodal_grasps(
-            obj, num_samples=50, verify_ik=True, q_current=self.context.current_q
+            obj, num_samples=50, verify_ik=True, q_current=start_q
         )
 
         if not grasps:
@@ -191,36 +258,42 @@ class PickAndPlaceFSM:
     def _handle_approach_pre_grasp(self) -> None:
         """Compute and execute trajectory to standoff pose above object."""
         grasp = self.context.active_grasp
+        q_start = self._active_start_q()
         ok, q_pre, _, _ = self.kinematics.inverse_kinematics(
             target_pos=grasp.pre_grasp_position,
             target_rot=grasp.pre_grasp_orientation,
-            q_init=self.context.current_q,
+            q_init=q_start,
         )
         if not ok:
             self.context.error_message = "IK failed for pre-grasp standoff"
             self.set_state(FSMState.FAILED)
             return
 
+        duration = 2.5
         traj = self.trajectory_gen.generate_quintic_joint_trajectory(
-            q_start=self.context.current_q,
+            q_start=q_start,
             q_goal=q_pre,
-            duration=2.5,
+            duration=duration,
         )
         self.context.active_trajectory = traj
+        self.context.commanded_q_goal = q_pre.copy()
+        self.context.commanded_duration_s = duration
         self.context.current_q = q_pre
         self.set_state(FSMState.DESCEND_TO_GRASP)
 
     def _handle_descend_to_grasp(self) -> None:
         """Execute straight Cartesian descent from standoff to grasp point."""
         grasp = self.context.active_grasp
+        q_start = self._active_start_q()
+        duration = 1.5
         ok, traj = self.trajectory_gen.generate_cartesian_linear_path(
             p_start=grasp.pre_grasp_position,
             p_goal=grasp.position,
             R_start=grasp.pre_grasp_orientation,
             R_goal=grasp.orientation_matrix,
-            q_init=self.context.current_q,
+            q_init=q_start,
             num_waypoints=20,
-            duration=1.5,
+            duration=duration,
         )
         if not ok:
             self.context.error_message = "Cartesian descend trajectory failed IK"
@@ -228,31 +301,42 @@ class PickAndPlaceFSM:
             return
 
         self.context.active_trajectory = traj
+        self.context.commanded_q_goal = traj[-1].positions.copy()
+        self.context.commanded_duration_s = duration
         self.context.current_q = traj[-1].positions
         self.set_state(FSMState.CLOSE_GRIPPER)
 
     def _handle_close_gripper(self) -> None:
-        """Simulate gripper closing onto object."""
+        """Command gripper closing onto object."""
         grasp = self.context.active_grasp
         target_width = max(0.005, grasp.grasp_width * 0.5)
         self.context.gripper_state = target_width
+        self.context.active_trajectory = None
+        self.context.commanded_q_goal = self._active_start_q()
+        self.context.commanded_duration_s = 0.4
+        if self.context.measured_object_pos is not None:
+            self.context.pre_lift_object_z = float(self.context.measured_object_pos[2])
         self.set_state(FSMState.LIFT_OBJECT)
 
     def _handle_lift_object(self) -> None:
         """Perform vertical linear lift along world z-axis."""
-        T_curr, _ = self.kinematics.forward_kinematics(self.context.current_q)
+        q_start = self._active_start_q()
+        if self.context.measured_object_pos is not None and self.context.pre_lift_object_z is None:
+            self.context.pre_lift_object_z = float(self.context.measured_object_pos[2])
+        T_curr, _ = self.kinematics.forward_kinematics(q_start)
         p_curr = T_curr[:3, 3]
         R_curr = T_curr[:3, :3]
 
         p_lifted = p_curr + np.array([0.0, 0.0, 0.12])  # 12 cm lift
+        duration = 1.5
         ok, traj = self.trajectory_gen.generate_cartesian_linear_path(
             p_start=p_curr,
             p_goal=p_lifted,
             R_start=R_curr,
             R_goal=R_curr,
-            q_init=self.context.current_q,
+            q_init=q_start,
             num_waypoints=20,
-            duration=1.5,
+            duration=duration,
         )
         if not ok:
             self.context.error_message = "Cartesian lift trajectory failed IK"
@@ -260,46 +344,54 @@ class PickAndPlaceFSM:
             return
 
         self.context.active_trajectory = traj
+        self.context.commanded_q_goal = traj[-1].positions.copy()
+        self.context.commanded_duration_s = duration
         self.context.current_q = traj[-1].positions
         self.set_state(FSMState.TRANSFER)
 
     def _handle_transfer(self) -> None:
         """Transfer object over target bin."""
+        q_start = self._active_start_q()
         p_place_pre = self.context.place_target_pos + np.array([0.0, 0.0, 0.12])
         ok, q_place_pre, _, _ = self.kinematics.inverse_kinematics(
             target_pos=p_place_pre,
             target_rot=self.context.place_target_rot,
-            q_init=self.context.current_q,
+            q_init=q_start,
         )
         if not ok:
             self.context.error_message = "IK failed for transfer target"
             self.set_state(FSMState.FAILED)
             return
 
+        duration = 3.0
         traj = self.trajectory_gen.generate_quintic_joint_trajectory(
-            q_start=self.context.current_q,
+            q_start=q_start,
             q_goal=q_place_pre,
-            duration=3.0,
+            duration=duration,
         )
         self.context.active_trajectory = traj
+        self.context.commanded_q_goal = q_place_pre.copy()
+        self.context.commanded_duration_s = duration
         self.context.current_q = q_place_pre
         self.set_state(FSMState.DESCEND_TO_PLACE)
 
     def _handle_descend_to_place(self) -> None:
         """Lower object into bin."""
-        T_curr, _ = self.kinematics.forward_kinematics(self.context.current_q)
+        q_start = self._active_start_q()
+        T_curr, _ = self.kinematics.forward_kinematics(q_start)
         p_curr = T_curr[:3, 3]
         R_curr = T_curr[:3, :3]
 
         p_place = self.context.place_target_pos.copy()
+        duration = 1.5
         ok, traj = self.trajectory_gen.generate_cartesian_linear_path(
             p_start=p_curr,
             p_goal=p_place,
             R_start=R_curr,
             R_goal=R_curr,
-            q_init=self.context.current_q,
+            q_init=q_start,
             num_waypoints=20,
-            duration=1.5,
+            duration=duration,
         )
         if not ok:
             self.context.error_message = "Cartesian descend to place failed IK"
@@ -307,22 +399,31 @@ class PickAndPlaceFSM:
             return
 
         self.context.active_trajectory = traj
+        self.context.commanded_q_goal = traj[-1].positions.copy()
+        self.context.commanded_duration_s = duration
         self.context.current_q = traj[-1].positions
         self.set_state(FSMState.OPEN_GRIPPER)
 
     def _handle_open_gripper(self) -> None:
         """Release object into bin."""
         self.context.gripper_state = 0.04  # fully opened
+        self.context.active_trajectory = None
+        self.context.commanded_q_goal = self._active_start_q()
+        self.context.commanded_duration_s = 0.4
         self.set_state(FSMState.RETRACT_HOME)
 
     def _handle_retract_home(self) -> None:
         """Return manipulator arm to home configuration."""
+        q_start = self._active_start_q()
+        duration = 2.5
         traj = self.trajectory_gen.generate_quintic_joint_trajectory(
-            q_start=self.context.current_q,
+            q_start=q_start,
             q_goal=self.context.home_q,
-            duration=2.5,
+            duration=duration,
         )
         self.context.active_trajectory = traj
+        self.context.commanded_q_goal = self.context.home_q.copy()
+        self.context.commanded_duration_s = duration
         self.context.current_q = self.context.home_q.copy()
         self.set_state(FSMState.SUCCESS)
 
