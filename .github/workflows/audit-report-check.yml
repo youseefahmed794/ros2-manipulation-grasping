@@ -1,0 +1,42 @@
+name: Saved synthetic audit report contract
+
+'on':
+  pull_request:
+    branches: [review/variable-tabletop-transfer-velocity]
+    paths:
+      - '.github/workflows/audit-report-check.yml'
+      - 'manipulation_grasping/audit_report_check.py'
+      - 'manipulation_grasping/variable_scene_audit.py'
+      - 'test/test_audit_report_check.py'
+      - 'docs/AUDIT_REPORT_CHECK.md'
+
+permissions:
+  contents: read
+
+jobs:
+  report:
+    if: github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    env:
+      PYTHONPATH: ${{ github.workspace }}
+      PYTHONDONTWRITEBYTECODE: '1'
+      OPENBLAS_NUM_THREADS: '1'
+      OMP_NUM_THREADS: '1'
+    steps:
+      - name: Check out exact candidate
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+          persist-credentials: false
+          fetch-depth: 1
+      - name: Run report-only standard library regressions
+        run: python3.12 -B -m unittest discover -s test -p 'test_audit_report_check.py' -v
+      - name: Reproduce the existing offline report in a temporary environment
+        run: |
+          set -euo pipefail
+          python3.12 -m venv "$RUNNER_TEMP/audit-report-venv"
+          "$RUNNER_TEMP/audit-report-venv/bin/python" -m pip install numpy==2.3.5
+          "$RUNNER_TEMP/audit-report-venv/bin/python" -B -m manipulation_grasping.variable_scene_audit --case all |
+            "$RUNNER_TEMP/audit-report-venv/bin/python" -B -m manipulation_grasping.audit_report_check -
+          test -z "$(git status --porcelain)"
