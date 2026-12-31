@@ -32,10 +32,12 @@ PYTHONPATH=. python3 -m pytest -c /dev/null --noconftest -o addopts= -p no:cache
   - Updated test total: **21 Python tests + 1 C++ TCP regression = 22 tests** (plus ament wrappers under `colcon test`).
 - The earlier README figure of 23 tests could not be reproduced and was corrected to match the verified count.
 
+- **Recorded 2026-12-31 (merged main):** [GitHub Actions run 52985328519](https://github.com/youseefahmed794/ros2-manipulation-grasping/actions/runs/52985328519), commit `0c4df4d006872176429b665d22a997fe028feae3`, passed 34 standalone Python tests, the ROS 2 Jazzy colcon build and 8/8 CTest targets. The colcon summary reported 34 test entries, 0 errors, 0 failures and 0 skipped. The CTest target count includes wrappers and the standalone C++ TCP check; it is not an additional count of eight independent C++ tests. The December 20 count above is historical and is not the current suite count.
+
 ## 4. Scope and Non-Claims
 
 - Offline Python tests verify kinematics/trajectory/perception/grasp math, `PointCloud2` unpacking, and FSM feedback helpers without ROS/Gazebo.
 - C++ CTest regression verifies the tilted-flange TCP forward-transform fix only.
 - Recorded single-run Gazebo Harmonic pick-and-place demo: [`demo-cloud-simulation-2026-12`](https://github.com/youseefahmed794/ros2-manipulation-grasping/releases/tag/demo-cloud-simulation-2026-12) (fixed target, `1.19 mm` horizontal pad offset, simulation only).
 - Gripper contact physics benchmarks across randomized objects, vision-guided closed-loop Gazebo success rates, and physical hardware calibration are not established by these checks.
-- The benchmark figures in [README.md](../README.md) and [docs/BENCHMARK_REPORT.md](BENCHMARK_REPORT.md) were not rerun as part of this PR.
+- The benchmark figures in [README.md](../README.md) and [docs/BENCHMARK_REPORT.md](BENCHMARK_REPORT.md) were not rerun as part of the earlier fix PR or the 31 December CI. The current CI is software verification, not evidence of physical robot performance.
