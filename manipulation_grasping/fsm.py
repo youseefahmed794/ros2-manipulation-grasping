@@ -363,7 +363,31 @@ class PickAndPlaceFSM:
             self.set_state(FSMState.FAILED)
             return
 
-        duration = 3.0
+        # Zero-endpoint-velocity/acceleration quintic has analytic peak
+        # |dq| = (15/8) * |q_goal - q_start| / T. Keep the path endpoints
+        # unchanged, but lengthen the time law to leave a 2% margin to the
+        # configured joint velocity limit (not a torque/contact guarantee).
+        limits = np.asarray(self.kinematics.config.joint_velocity_limits)
+        if (
+            limits.shape != q_start.shape or
+            not np.all(np.isfinite(limits)) or np.any(limits <= 0) or
+            not np.all(np.isfinite(q_start)) or not np.all(np.isfinite(q_place_pre))
+        ):
+            self._clear_command()
+            self.context.error_message = "Invalid transfer velocity limit or joint endpoint"
+            self.set_state(FSMState.FAILED)
+            return
+        duration = max(
+            3.0,
+            float(np.max(1.875 * np.abs(q_place_pre - q_start) / (0.98 * limits))),
+        )
+        # Keep the offline planning work bounded and leave headroom under
+        # the ROS node's default 10 s feedback timeout.
+        if duration > 8.0:
+            self._clear_command()
+            self.context.error_message = "Required transfer duration exceeds 8 s planning budget"
+            self.set_state(FSMState.FAILED)
+            return
         traj = self.trajectory_gen.generate_quintic_joint_trajectory(
             q_start=q_start,
             q_goal=q_place_pre,
