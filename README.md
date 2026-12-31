@@ -4,7 +4,7 @@
 [![Gazebo](https://img.shields.io/badge/Gazebo-Harmonic-ff6f00)](https://gazebosim.org/)
 [![C++17](https://img.shields.io/badge/C++-17-00599C?logo=c%2B%2B)](https://en.cppreference.com/w/cpp/17)
 [![Python](https://img.shields.io/badge/Python-3.12-3776AB?logo=python)](https://python.org)
-[![Tests](https://img.shields.io/badge/Tests-22%20Passed-brightgreen)](https://github.com/youseefahmed794/ros2-manipulation-grasping)
+[![Verified CI](https://img.shields.io/badge/Verified%20CI-34%20Python%20%7C%208%20CTest%20targets-brightgreen)](https://github.com/youseefahmed794/ros2-manipulation-grasping/actions/runs/52985328519)
 [![Benchmarks](https://img.shields.io/badge/Benchmarks-Empirical%20Report-success)](docs/BENCHMARK_REPORT.md)
 [![CI](https://img.shields.io/badge/CI-GitHub_Actions-2088FF?logo=githubactions&logoColor=white)](.github/workflows/ci.yml)
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
@@ -33,13 +33,15 @@ Developed by **[Youseef Abdel Tawwab](https://github.com/youseefahmed794)** as p
   - [4. Execute Autonomous Pick-and-Place Sequencer](#4-execute-autonomous-pick-and-place-sequencer)
   - [5. Run Empirical Benchmarking Suite](#5-run-empirical-benchmarking-suite)
 - [Empirical Benchmark Results](#-empirical-benchmark-results)
-- [Automated Testing & CI/CD](#-automated-testing--cicd)
+- [Automated Testing & Recorded Demo Scope](#-automated-testing--recorded-demo-scope)
 - [Scientific References](#-scientific-references)
 - [License & Contact](#-license--contact)
 
 ---
 
 ## 🌟 Key Highlights
+
+The numerical performance figures below describe archived offline synthetic benchmark results, not the latest CI run or physical robot measurements. See the [recorded benchmark scope](#-empirical-benchmark-results) and [current verification](#-automated-testing--recorded-demo-scope).
 
 - **C++17 High-Speed Kinematics Core (`Eigen3`)**:
   - Analytical Forward Kinematics utilizing Denavit-Hartenberg (DH) parameters.
@@ -153,7 +155,7 @@ Solving this linear boundary value problem yields:
 
 $$s(\tau) = q_{\text{start}} + (q_{\text{target}} - q_{\text{start}}) \left( 10 \tau^3 - 15 \tau^4 + 6 \tau^5 \right)$$
 
-This profile guarantees continuous jerk $\dddot{s}(\tau)$ and vanishes at both path boundaries, yielding a **100% reduction in step jerk discontinuities** over standard trapezoidal velocity profiles.
+This polynomial enforces zero velocity and acceleration at both segment boundaries, so position, velocity and acceleration can be continuous when joined to compatible segments. Its third derivative is smooth within the segment but generally nonzero at the endpoints; continuity of jerk at joins is not guaranteed. The archived benchmark below reports sampled jerk metrics for the stated comparison, not a general jerk-continuity guarantee.
 
 ### 4. 3D Vision & Antipodal Grasp Sampling
 
@@ -314,7 +316,7 @@ ros2 run manipulation_grasping benchmark_manipulation.py
 
 ## 📊 Empirical Benchmark Results
 
-Evaluated on **Ubuntu 24.04 (Linux 6.8.0, x86_64)** across 250 test poses and 25 randomized tabletop perception scenes:
+Archived offline synthetic benchmark results (Ubuntu 24.04, Linux 6.8.0, x86_64; reported 250 test poses and 25 randomized tabletop perception scenes). These benchmark tables are retained unchanged as historical results; the 31 December 2026 CI did not rerun the benchmark or validate physical accuracy, contact, collision, or real grasp success.
 
 ### 1. 6-DOF DLS Inverse Kinematics Engine
 
@@ -354,9 +356,11 @@ Comparison over a 90° single-joint transition ($T = 2.0\,\text{s}$):
 
 Fix verification and scope: [docs/VERIFICATION.md](docs/VERIFICATION.md).
 
-The repository includes **21 Python unit tests** (including `PointCloud2` unpacking and FSM motion/lift feedback checks) and **1 C++ CTest regression** (`test_tcp_offset_verification`, checking the tilted-flange TCP fix: `0.170453 m -> 0.000000 m`), for **22 tests total**.
+**Latest recorded main verification (2026-12-31):** [GitHub Actions run 52985328519](https://github.com/youseefahmed794/ros2-manipulation-grasping/actions/runs/52985328519) on merge commit `0c4df4d006872176429b665d22a997fe028feae3` passed **34 standalone Python tests**, the ROS 2 Jazzy colcon build, and **8/8 CTest targets**. `colcon test-result --verbose` reported 34 test entries, zero errors, failures or skips. The CTest targets include test wrappers and the C++ TCP regression; the counts overlap and must not be added as independent test totals.
 
-- **Offline algorithmic benchmarks** (tables above): evaluated on synthetic poses/scenes via `manipulation_grasping/benchmarks.py`; not rerun as part of the feedback/PointCloud2 patch.
+The original tilted-flange TCP regression reproduced `0.170453 m` position error before the fix and printed `0.000000 m` afterward (tolerance `1e-4 m`), for that single software fixture only. Historical counts are preserved in [docs/VERIFICATION.md](docs/VERIFICATION.md).
+
+- **Offline algorithmic benchmarks** (tables above): evaluated on synthetic poses/scenes via `manipulation_grasping/benchmarks.py`; not rerun as part of the feedback/PointCloud2 patch or the 31 December CI verification.
 - **Feedback-gated sequencing & `PointCloud2` decoding**: `scripts/pick_and_place_node.py` runs at 10 Hz, publishes 8-joint arm+gripper trajectories once per transition, gates transitions on `/joint_states` feedback when present (with configurable timeout and standalone preview fallback), and checks post-lift object elevation/gripper opening when `/measure/cube` or external `/joint_states` feedback is active. `scripts/perception_node.py` unpacks incoming float32 `PointCloud2` messages via `unpack_pointcloud2_xyz` and suppresses synthetic fallback once real clouds arrive.
 - **Recorded Gazebo Harmonic demo (simulation only)**: [`demo-cloud-simulation-2026-12`](https://github.com/youseefahmed794/ros2-manipulation-grasping/releases/tag/demo-cloud-simulation-2026-12) shows a single fixed-target Gazebo + RViz2 run lifting a cube ~16 cm onto the pad with `1.19 mm` horizontal offset (not a vision-guided grasp benchmark, learned policy, or hardware test).
 
@@ -371,7 +375,7 @@ colcon test-result --verbose
 
 ### GitHub Actions CI Workflow
 
-Every commit and pull request is automatically validated inside a containerized `ros:jazzy-ros-base` environment across:
+Pushes to `main` or `master`, and pull requests targeting those branches, trigger CI in a containerized `ros:jazzy-ros-base` environment across:
 1. System dependency resolution and Eigen3 integration.
 2. Full pytest automated test suite.
 3. CMake C++17 library and executable compilation.
